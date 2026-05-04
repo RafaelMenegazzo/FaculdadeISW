@@ -1,0 +1,215 @@
+﻿@rendermode InteractiveServer
+@using Pages.Objects
+@using MySql.Data.MySqlClient
+@page "/editar/{tipo}/{id:int}"
+
+<h3>Editar</h3>
+
+@if (tipo == "aluno" || tipo == "professor")
+{
+    <div>
+        <input @bind="pessoa.Nome" placeholder="Nome" />
+        <input @bind="pessoa.Matricula" placeholder="Matrícula" />
+        <button @onclick="SalvarPessoa">Salvar</button>
+    </div>
+}
+
+@if (tipo == "curso")
+{
+    <div>
+        <input @bind="curso.Nome" placeholder="Curso" />
+        <button @onclick="SalvarCurso">Salvar</button>
+    </div>
+}
+
+@if (tipo == "materia")
+{
+    <div>
+        <input @bind="materia.Nome" placeholder="Matéria" />
+        <input @bind="materia.Horas" placeholder="Horas" />
+
+        <select @bind="materia.CursoId">
+            <option value="0">Selecione o Curso</option>
+            @foreach (var c in cursos)
+            {
+                <option value="@c.Id">@c.Nome</option>
+            }
+        </select>
+
+        <button @onclick="SalvarMateria">Salvar</button>
+    </div>
+}
+
+@code {
+
+    [Parameter] public string tipo { get; set; } = "";
+    [Parameter] public int id { get; set; }
+
+    [Inject]
+    NavigationManager Navigation { get; set; } = default!;
+
+    Connection db = new();
+
+    Pessoa pessoa = new();
+    Curso curso = new();
+    Materias materia = new();
+
+    List<Curso> cursos = new();
+
+    protected override void OnInitialized()
+    {
+        if (tipo == "aluno" || tipo == "professor")
+            CarregarPessoa();
+
+        if (tipo == "curso")
+            CarregarCurso();
+
+        if (tipo == "materia")
+        {
+            CarregarCursos();
+            CarregarMateria();
+        }
+    }
+
+    void CarregarPessoa()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            "SELECT * FROM Pessoa WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@id", id);
+
+        using var reader = cmd.ExecuteReader();
+
+        if (reader.Read())
+        {
+            pessoa.Id = reader.GetInt32("Id");
+            pessoa.Nome = reader.GetString("Nome");
+            pessoa.Matricula = reader.GetInt32("Matricula");
+        }
+    }
+
+    void CarregarCurso()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            "SELECT * FROM Curso WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@id", id);
+
+        using var reader = cmd.ExecuteReader();
+
+        if (reader.Read())
+        {
+            curso.Id = reader.GetInt32("Id");
+            curso.Nome = reader.GetString("Nome");
+        }
+    }
+
+    void CarregarMateria()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            "SELECT * FROM Materia WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@id", id);
+
+        using var reader = cmd.ExecuteReader();
+
+        if (reader.Read())
+        {
+            materia.Id = reader.GetInt32("Id");
+            materia.Nome = reader.GetString("Nome");
+            materia.Horas = reader.GetInt32("Horas");
+            materia.CursoId = reader.GetInt32("CursoId");
+        }
+    }
+
+    void CarregarCursos()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            "SELECT * FROM Curso", conn);
+
+        using var reader = cmd.ExecuteReader();
+
+        cursos.Clear();
+
+        while (reader.Read())
+        {
+            cursos.Add(new Curso
+            {
+                Id = reader.GetInt32("Id"),
+                Nome = reader.GetString("Nome")
+            });
+        }
+    }
+
+    void SalvarPessoa()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            @"UPDATE Pessoa
+              SET Nome = @n,
+                  Matricula = @m
+              WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@n", pessoa.Nome);
+        cmd.Parameters.AddWithValue("@m", pessoa.Matricula);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        cmd.ExecuteNonQuery();
+
+        Navigation.NavigateTo("/listar");
+    }
+
+    void SalvarCurso()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            @"UPDATE Curso
+              SET Nome = @n
+              WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@n", curso.Nome);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        cmd.ExecuteNonQuery();
+
+        Navigation.NavigateTo("/listar");
+    }
+
+    void SalvarMateria()
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd = new MySqlCommand(
+            @"UPDATE Materia
+              SET Nome = @n,
+                  Horas = @h,
+                  CursoId = @c
+              WHERE Id = @id", conn);
+
+        cmd.Parameters.AddWithValue("@n", materia.Nome);
+        cmd.Parameters.AddWithValue("@h", materia.Horas);
+        cmd.Parameters.AddWithValue("@c", materia.CursoId);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        cmd.ExecuteNonQuery();
+
+        Navigation.NavigateTo("/listar");
+    }
+}

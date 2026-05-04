@@ -1,0 +1,535 @@
+﻿@rendermode InteractiveServer
+@using Pages.Objects
+@using MySql.Data.MySqlClient
+@page "/listar"
+
+<h3>Listar</h3>
+
+<div>
+
+    <button @onclick="ListarAlunos">Alunos</button>
+    <button @onclick="ListarProfessores">Professores</button>
+    <button @onclick="ListarCursos">Cursos</button>
+    <button @onclick="ListarMaterias">Matérias</button>
+
+    <br />
+    <br />
+
+    @if (tipo == "alunos")
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Nome</th>
+                    <th>Matrícula</th>
+                    <th>Matérias</th>
+                    <th>Editar</th>
+                    <th>Excluir</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var aluno in alunos)
+                {
+                    <tr>
+                        <td>@aluno.Id</td>
+                        <td>@aluno.Nome</td>
+                        <td>@aluno.Matricula</td>
+                        <td>@string.Join(", ", aluno.Matriculas.Select(m => m.Materia.Nome))</td>
+
+                        <td>
+                            <button @onclick="() => EditarAluno(aluno.Id)">
+                                Editar
+                            </button>
+                        </td>
+
+                        <td>
+                            <button @onclick="() => ExcluirAluno(aluno.Id)">
+                                Excluir
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (tipo == "professores")
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Nome</th>
+                    <th>Matrícula</th>
+                    <th>Matérias</th>
+                    <th>Editar</th>
+                    <th>Excluir</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var professor in professores)
+                {
+                    <tr>
+                        <td>@professor.Id</td>
+                        <td>@professor.Nome</td>
+                        <td>@professor.Matricula</td>
+                        <td>@string.Join(", ", professor.Disciplinas.Select(d => d.Materia.Nome))</td>
+
+                        <td>
+                            <button @onclick="() => EditarProfessor(professor.Id)">
+                                Editar
+                            </button>
+                        </td>
+
+                        <td>
+                            <button @onclick="() => ExcluirProfessor(professor.Id)">
+                                Excluir
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (tipo == "cursos")
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Nome</th>
+                    <th>Matérias</th>
+                    <th>Editar</th>
+                    <th>Excluir</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var curso in cursos)
+                {
+                    <tr>
+                        <td>@curso.Id</td>
+                        <td>@curso.Nome</td>
+                        <td>@string.Join(", ", curso.Materias.Select(m => m.Nome))</td>
+
+                        <td>
+                            <button @onclick="() => EditarCurso(curso.Id)">
+                                Editar
+                            </button>
+                        </td>
+
+                        <td>
+                            <button @onclick="() => ExcluirCurso(curso.Id)">
+                                Excluir
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (tipo == "materias")
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Nome</th>
+                    <th>Horas</th>
+                    <th>Curso</th>
+                    <th>Editar</th>
+                    <th>Excluir</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var materia in materias)
+                {
+                    <tr>
+                        <td>@materia.Id</td>
+                        <td>@materia.Nome</td>
+                        <td>@materia.Horas</td>
+                        <td>@materia.Curso?.Nome</td>
+
+                        <td>
+                            <button @onclick="() => EditarMateria(materia.Id)">
+                                Editar
+                            </button>
+                        </td>
+
+                        <td>
+                            <button @onclick="() => ExcluirMateria(materia.Id)">
+                                Excluir
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    </div>
+
+@code {
+
+    [Inject]
+    NavigationManager Navigation { get; set; } = default!;
+
+    Connection db = new();
+
+    string tipo = "";
+
+    List<Aluno> alunos = new();
+    List<Professor> professores = new();
+    List<Curso> cursos = new();
+    List<Materias> materias = new();
+
+    List<string> materiasAluno = new();
+    List<string> materiasProfessor = new();
+    List<string> materiasCurso = new();
+    List<string> cursoMateria = new();
+
+    void ListarAlunos()
+    {
+        tipo = "alunos";
+        alunos.Clear();
+
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        var sql = @"
+        SELECT
+            p.Id,
+            p.Nome,
+            p.Matricula,
+            m.Id AS MateriaId,
+            m.Nome AS MateriaNome
+        FROM Pessoa p
+        INNER JOIN Aluno a ON a.Id = p.Id
+        LEFT JOIN Matricula ma ON ma.AlunoId = a.Id
+        LEFT JOIN Materia m ON m.Id = ma.MateriaId
+        ORDER BY p.Id";
+
+        using var cmd = new MySqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+
+        Aluno? atual = null;
+        int ultimoId = -1;
+
+        while (reader.Read())
+        {
+            var id = reader.GetInt32("Id");
+
+            if (id != ultimoId)
+            {
+                atual = new Aluno
+                {
+                    Id = id,
+                    Nome = reader.GetString("Nome"),
+                    Matricula = reader.GetInt32("Matricula"),
+                    Matriculas = new()
+                };
+
+                alunos.Add(atual);
+                ultimoId = id;
+            }
+
+            if (!reader.IsDBNull(reader.GetOrdinal("MateriaId")))
+            {
+                atual!.Matriculas.Add(new Matricula
+                {
+                    Materia = new Materias
+                    {
+                        Id = reader.GetInt32("MateriaId"),
+                        Nome = reader.GetString("MateriaNome")
+                    }
+                });
+            }
+        }
+    }
+
+    void ListarProfessores()
+    {
+        tipo = "professores";
+        professores.Clear();
+
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        var sql = @"
+        SELECT
+            p.Id,
+            p.Nome,
+            p.Matricula,
+            m.Id AS MateriaId,
+            m.Nome AS MateriaNome
+        FROM Pessoa p
+        INNER JOIN Professor pr ON pr.Id = p.Id
+        LEFT JOIN Leciona l ON l.ProfessorId = pr.Id
+        LEFT JOIN Materia m ON m.Id = l.MateriaId
+        ORDER BY p.Id";
+
+        using var cmd = new MySqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+
+        Professor? atual = null;
+        int ultimoId = -1;
+
+        while (reader.Read())
+        {
+            var id = reader.GetInt32("Id");
+
+            if (id != ultimoId)
+            {
+                atual = new Professor
+                {
+                    Id = id,
+                    Nome = reader.GetString("Nome"),
+                    Matricula = reader.GetInt32("Matricula"),
+                    Disciplinas = new()
+                };
+
+                professores.Add(atual);
+                ultimoId = id;
+            }
+
+            if (!reader.IsDBNull(reader.GetOrdinal("MateriaId")))
+            {
+                atual!.Disciplinas.Add(new Leciona
+                {
+                    Materia = new Materias
+                    {
+                        Id = reader.GetInt32("MateriaId"),
+                        Nome = reader.GetString("MateriaNome")
+                    }
+                });
+            }
+        }
+    }
+
+    void ListarCursos()
+    {
+        tipo = "cursos";
+        cursos.Clear();
+
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        var sql = @"
+        SELECT
+            c.Id,
+            c.Nome,
+            m.Id AS MateriaId,
+            m.Nome AS MateriaNome
+        FROM Curso c
+        LEFT JOIN Materia m ON m.CursoId = c.Id
+        ORDER BY c.Id";
+
+        using var cmd = new MySqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+
+        Curso? atual = null;
+        int ultimoId = -1;
+
+        while (reader.Read())
+        {
+            var id = reader.GetInt32("Id");
+
+            if (id != ultimoId)
+            {
+                atual = new Curso
+                {
+                    Id = id,
+                    Nome = reader.GetString("Nome"),
+                    Materias = new()
+                };
+
+                cursos.Add(atual);
+                ultimoId = id;
+            }
+
+            if (!reader.IsDBNull(reader.GetOrdinal("MateriaId")))
+            {
+                atual!.Materias.Add(new Materias
+                {
+                    Id = reader.GetInt32("MateriaId"),
+                    Nome = reader.GetString("MateriaNome")
+                });
+            }
+        }
+    }
+
+    void ListarMaterias()
+    {
+        tipo = "materias";
+        materias.Clear();
+
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        var sql = @"
+        SELECT
+            m.Id,
+            m.Nome,
+            m.Horas,
+            c.Id AS CursoId,
+            c.Nome AS CursoNome
+        FROM Materia m
+        LEFT JOIN Curso c ON c.Id = m.CursoId";
+
+        using var cmd = new MySqlCommand(sql, conn);
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            materias.Add(new Materias
+            {
+                Id = reader.GetInt32("Id"),
+                Nome = reader.GetString("Nome"),
+                Horas = reader.GetInt32("Horas"),
+                Curso = reader.IsDBNull(reader.GetOrdinal("CursoId"))
+                    ? null
+                    : new Curso
+                    {
+                        Id = reader.GetInt32("CursoId"),
+                        Nome = reader.GetString("CursoNome")
+                    }
+            });
+        }
+    }
+
+    void EditarAluno(int id)
+    {
+        Navigation.NavigateTo($"/editar/aluno/{id}");
+    }
+
+    void EditarProfessor(int id)
+    {
+        Navigation.NavigateTo($"/editar/professor/{id}");
+    }
+
+    void EditarCurso(int id)
+    {
+        Navigation.NavigateTo($"/editar/curso/{id}");
+    }
+
+    void EditarMateria(int id)
+    {
+        Navigation.NavigateTo($"/editar/materia/{id}");
+    }
+
+    void ExcluirAluno(int id)
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd1 = new MySqlCommand(
+            "DELETE FROM Matricula WHERE AlunoId = @id", conn);
+        cmd1.Parameters.AddWithValue("@id", id);
+        cmd1.ExecuteNonQuery();
+
+        using var cmd2 = new MySqlCommand(
+            "DELETE FROM Aluno WHERE Id = @id", conn);
+        cmd2.Parameters.AddWithValue("@id", id);
+        cmd2.ExecuteNonQuery();
+
+        using var cmd3 = new MySqlCommand(
+            "DELETE FROM Pessoa WHERE Id = @id", conn);
+        cmd3.Parameters.AddWithValue("@id", id);
+        cmd3.ExecuteNonQuery();
+
+        ListarAlunos();
+    }
+
+    void ExcluirProfessor(int id)
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd1 = new MySqlCommand(
+            "DELETE FROM Leciona WHERE ProfessorId = @id", conn);
+        cmd1.Parameters.AddWithValue("@id", id);
+        cmd1.ExecuteNonQuery();
+
+        using var cmd2 = new MySqlCommand(
+            "DELETE FROM Professor WHERE Id = @id", conn);
+        cmd2.Parameters.AddWithValue("@id", id);
+        cmd2.ExecuteNonQuery();
+
+        using var cmd3 = new MySqlCommand(
+            "DELETE FROM Pessoa WHERE Id = @id", conn);
+        cmd3.Parameters.AddWithValue("@id", id);
+        cmd3.ExecuteNonQuery();
+
+        ListarProfessores();
+    }
+
+    void ExcluirMateria(int id)
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        using var cmd1 = new MySqlCommand(
+            "DELETE FROM Matricula WHERE MateriaId = @id", conn);
+        cmd1.Parameters.AddWithValue("@id", id);
+        cmd1.ExecuteNonQuery();
+
+        using var cmd2 = new MySqlCommand(
+            "DELETE FROM Leciona WHERE MateriaId = @id", conn);
+        cmd2.Parameters.AddWithValue("@id", id);
+        cmd2.ExecuteNonQuery();
+
+        using var cmd3 = new MySqlCommand(
+            "DELETE FROM Materia WHERE Id = @id", conn);
+        cmd3.Parameters.AddWithValue("@id", id);
+        cmd3.ExecuteNonQuery();
+
+        ListarMaterias();
+    }
+
+    void ExcluirCurso(int id)
+    {
+        using var conn = db.GetConnection();
+        conn.Open();
+
+        List<int> idsMaterias = new();
+
+        using (var cmd = new MySqlCommand(
+            "SELECT Id FROM Materia WHERE CursoId = @id", conn))
+        {
+            cmd.Parameters.AddWithValue("@id", id);
+
+            using var reader = cmd.ExecuteReader();
+
+            while (reader.Read())
+            {
+                idsMaterias.Add(reader.GetInt32("Id"));
+            }
+        }
+
+        foreach (var materiaId in idsMaterias)
+        {
+            using var cmd1 = new MySqlCommand(
+                "DELETE FROM Matricula WHERE MateriaId = @id", conn);
+            cmd1.Parameters.AddWithValue("@id", materiaId);
+            cmd1.ExecuteNonQuery();
+
+            using var cmd2 = new MySqlCommand(
+                "DELETE FROM Leciona WHERE MateriaId = @id", conn);
+            cmd2.Parameters.AddWithValue("@id", materiaId);
+            cmd2.ExecuteNonQuery();
+
+            using var cmd3 = new MySqlCommand(
+                "DELETE FROM Materia WHERE Id = @id", conn);
+            cmd3.Parameters.AddWithValue("@id", materiaId);
+            cmd3.ExecuteNonQuery();
+        }
+
+        using var cmd4 = new MySqlCommand(
+            "DELETE FROM Curso WHERE Id = @id", conn);
+        cmd4.Parameters.AddWithValue("@id", id);
+        cmd4.ExecuteNonQuery();
+
+        ListarCursos();
+    }
+}

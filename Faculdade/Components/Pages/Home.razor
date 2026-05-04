@@ -1,0 +1,30 @@
+﻿@using System;
+@using Pages.Objects
+@using MySql.Data.MySqlClient;
+@using Faculdade.Components.Pages;
+
+@page "/"
+
+<PageTitle>Home</PageTitle>
+
+<h1>Hello, world!</h1>
+
+<div class="row row-cols-2"> 
+
+    <a href="/Adicionar" class="">Adicionar</a>
+    <a href="/Listar">Listar</a>
+
+
+</div>
+
+
+@code{
+
+    Connection? connection;
+
+    protected override void OnInitialized()
+    {
+
+    }
+
+}
